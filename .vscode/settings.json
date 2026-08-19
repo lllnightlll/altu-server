@@ -1,0 +1,11 @@
+{
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.jdt.ls.java.home": "C:\\Program Files\\Java\\jdk-24",
+    "kotlin.java.home": "C:\\Program Files\\Java\\jdk-24",
+
+    // fwcd.kotlin использует compiler 2.1.0 и не понимает Kotlin 2.4 / Ktor 3.5
+    "kotlin.languageServer.enabled": false,
+
+    // Официальный Kotlin LSP от JetBrains — импорт Gradle-проекта
+    "intellij.buildTool": "gradle"
+}

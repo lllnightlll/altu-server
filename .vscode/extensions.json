@@ -1,0 +1,8 @@
+{
+    "recommendations": [
+        "JetBrains.kotlin-server"
+    ],
+    "unwantedRecommendations": [
+        "fwcd.kotlin"
+    ]
+}
