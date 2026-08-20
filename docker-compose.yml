@@ -1,0 +1,32 @@
+# Локальный стек инфраструктуры для altu-server.
+# Сейчас поднимается только PostgreSQL; приложение (Ktor) подключается с хоста.
+services:
+  # Основная БД: схема и индексы создаются из docker/postgres/init.sql
+  # при первом старте (когда том данных ещё пустой).
+  postgres:
+    image: postgres:16-alpine
+    container_name: altu-postgres
+    restart: unless-stopped
+    ports:
+      # Хост → контейнер: приложение на Windows ходит на localhost:5432
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Постоянное хранение данных между перезапусками контейнера
+      - altu_postgres_data:/var/lib/postgresql/data
+      # Скрипты инициализации выполняются только при первом создании тома
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      # Проверка готовности БД перед тем, как считать сервис healthy
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  # Именованный том Docker — переживает docker compose down (без -v)
+  altu_postgres_data:
