@@ -10,7 +10,7 @@ object UsersTable : Table("users") {
     val userId = javaUUID("user_id")
 
     /** Уникальный публичный тег пользователя. */
-    val tag = text("tag")
+    val tag = text("tag").uniqueIndex()
 
     /** Время регистрации (TIMESTAMPTZ). */
     val createdAt = timestampWithTimeZone("created_at")

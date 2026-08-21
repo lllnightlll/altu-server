@@ -19,6 +19,7 @@ dependencies {
     // Ktor 3.x: routing входит в ktor-server-core, отдельного артефакта ktor-server-routing нет
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
 
     // Exposed: type-safe DSL + JDBC-транспорт
     implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")

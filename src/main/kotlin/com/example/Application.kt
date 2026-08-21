@@ -15,8 +15,14 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.application.install
 import io.ktor.server.routing.IgnoreTrailingSlash
+import io.ktor.server.routing.post
 import java.util.UUID
 import java.util.Base64
+import kotlinx.serialization.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import kotlinx.serialization.json.Json
+import com.example.database.model.RegisterRequest
 
 fun main() {
     val env = EnvLoader()
@@ -57,6 +63,8 @@ fun Application.configureApp(
             call.respondText("altu-server")
         }
 
+        
+        
         get("/health") {
             if (databaseManager.ping()) {
                 val users = userRepository.count()
@@ -65,38 +73,69 @@ fun Application.configureApp(
                 call.respondText("database unavailable", status = HttpStatusCode.ServiceUnavailable)
             }
         }
+
+
         
-        
-        get("/register/{uuid}/{tag}") {
-            val string_uuid = call.parameters["uuid"] ?: return@get call.respondText(
-                "uuid is required",
-                status = HttpStatusCode.BadRequest
-            )
-            
-            val uuid: UUID = try {
-                UUID.fromString(string_uuid)
-            } catch (e: IllegalArgumentException) {
-                return@get call.respondText(
-                    "invalid uuid format: $string_uuid",
+        post("/register") {
+            // json body
+            val json = call.receiveText()
+            if (json.isBlank()) {
+                return@post call.respondText(
+                    "request body is required",
                     status = HttpStatusCode.BadRequest
                 )
             }
-            
-            val tag = call.parameters["tag"] ?: return@get call.respondText(
-                "tag is required",
-                status = HttpStatusCode.BadRequest
-            )
-            
+
+            val data = try {
+                Json.decodeFromString<RegisterRequest>(json)
+            } catch (_: SerializationException) {
+                return@post call.respondText(
+                    "invalid json body",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+
+            //uuid
+            if (data.userId.isBlank()) {
+                return@post call.respondText(
+                    "uuid is required",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+
+            val uuid: UUID = try {
+                UUID.fromString(data.userId)
+            } catch (_: IllegalArgumentException) {
+                return@post call.respondText(
+                    "invalid uuid format: ${data.userId}",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+
             if (userRepository.findById(uuid) != null) {
-                call.respondText("user already registered", status = HttpStatusCode.BadRequest)
+                return@post call.respondText(
+                    "user already registered",
+                    status = HttpStatusCode.Conflict
+                )
             }
-            
-          
-            if (userRepository.findByTag(tag) != null) {
-                call.respondText("tag already registered", status = HttpStatusCode.BadRequest)
+
+            //tag
+            if (data.tag.isBlank()) {
+                return@post call.respondText(
+                    "tag is required",
+                    status = HttpStatusCode.BadRequest
+                )
             }
-            
-            val user = userRepository.create(tag, uuid)
+
+            if (userRepository.findByTag(data.tag) != null) {
+                return@post call.respondText(
+                    "tag already registered",
+                    status = HttpStatusCode.Conflict
+                )
+            }
+
+            //create user
+            userRepository.create(data.tag, uuid)
             call.respondText("user registered", status = HttpStatusCode.OK)
         }
     }
