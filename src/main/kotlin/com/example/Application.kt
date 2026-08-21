@@ -65,5 +65,39 @@ fun Application.configureApp(
                 call.respondText("database unavailable", status = HttpStatusCode.ServiceUnavailable)
             }
         }
+        
+        
+        get("/register/{uuid}/{tag}") {
+            val string_uuid = call.parameters["uuid"] ?: return@get call.respondText(
+                "uuid is required",
+                status = HttpStatusCode.BadRequest
+            )
+            
+            val uuid: UUID = try {
+                UUID.fromString(string_uuid)
+            } catch (e: IllegalArgumentException) {
+                return@get call.respondText(
+                    "invalid uuid format: $string_uuid",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+            
+            val tag = call.parameters["tag"] ?: return@get call.respondText(
+                "tag is required",
+                status = HttpStatusCode.BadRequest
+            )
+            
+            if (userRepository.findById(uuid) != null) {
+                call.respondText("user already registered", status = HttpStatusCode.BadRequest)
+            }
+            
+          
+            if (userRepository.findByTag(tag) != null) {
+                call.respondText("tag already registered", status = HttpStatusCode.BadRequest)
+            }
+            
+            val user = userRepository.create(tag, uuid)
+            call.respondText("user registered", status = HttpStatusCode.OK)
+        }
     }
 }
