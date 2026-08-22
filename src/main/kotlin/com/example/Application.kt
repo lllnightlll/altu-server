@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.auth.Ed25519
 import com.example.config.DatabaseSettings
 import com.example.config.EnvLoader
 import com.example.database.DatabaseManager
@@ -13,6 +14,7 @@ import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.request.header
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.IgnoreTrailingSlash
@@ -85,6 +87,24 @@ fun parseBase64(value: String, fieldName: String): Result<ByteArray> {
     }
 }
 
+fun parseEd25519PublicKey(value: String): Result<ByteArray> {
+    return parseBase64(value, "publicKey").mapCatching { bytes ->
+        if (bytes.size != Ed25519.PUBLIC_KEY_SIZE) {
+            error("publicKey must be ${Ed25519.PUBLIC_KEY_SIZE} raw bytes (Ed25519)")
+        }
+        bytes
+    }
+}
+
+fun parseEd25519Signature(value: String): Result<ByteArray> {
+    return parseBase64(value, "X-Signature").mapCatching { bytes ->
+        if (bytes.size != Ed25519.SIGNATURE_SIZE) {
+            error("X-Signature must be ${Ed25519.SIGNATURE_SIZE} bytes (Ed25519)")
+        }
+        bytes
+    }
+}
+
 fun Application.configureApp(
     databaseManager: DatabaseManager,
     userRepository: UserRepository,
@@ -112,6 +132,13 @@ fun Application.configureApp(
 
         post("/register") {
             val data = decodeJsonBody<RegisterRequest>(call.receiveText()).getOrElse {
+                return@post call.respondText(
+                    it.message ?: "bad request",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+            
+            val publicKey = parseEd25519PublicKey(data.publicKey).getOrElse {
                 return@post call.respondText(
                     it.message ?: "bad request",
                     status = HttpStatusCode.BadRequest
@@ -146,12 +173,40 @@ fun Application.configureApp(
                 )
             }
 
-            userRepository.create(tag, uuid)
+            userRepository.create(tag = tag, publicKey = publicKey, userId = uuid)
             call.respondText("user registered", status = HttpStatusCode.OK)
         }
 
         post("/send") {
-            val data = decodeJsonBody<SendMessageRequest>(call.receiveText()).getOrElse {
+            val rawBody = call.receiveText()
+
+            val timestampHeader = call.request.header("X-Timestamp")
+                ?: return@post call.respondText(
+                    "X-Timestamp is required",
+                    status = HttpStatusCode.Unauthorized
+                )
+            val timestamp = timestampHeader.toLongOrNull()
+                ?: return@post call.respondText(
+                    "invalid X-Timestamp",
+                    status = HttpStatusCode.Unauthorized
+                )
+            if (!Ed25519.isTimestampFresh(timestamp)) {
+                return@post call.respondText(
+                    "X-Timestamp expired or skewed",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val signature = parseEd25519Signature(
+                call.request.header("X-Signature").orEmpty()
+            ).getOrElse {
+                return@post call.respondText(
+                    it.message ?: "invalid X-Signature",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val data = decodeJsonBody<SendMessageRequest>(rawBody).getOrElse {
                 return@post call.respondText(
                     it.message ?: "bad request",
                     status = HttpStatusCode.BadRequest
@@ -164,11 +219,18 @@ fun Application.configureApp(
                     status = HttpStatusCode.BadRequest
                 )
             }
-            
-            if (userRepository.findById(fromUserId) == null) {
-                return@post call.respondText(
+
+            val sender = userRepository.findById(fromUserId)
+                ?: return@post call.respondText(
                     "fromUserId not found",
                     status = HttpStatusCode.BadRequest
+                )
+
+            val payload = Ed25519.signedPayload(timestamp, rawBody)
+            if (!Ed25519.verify(sender.publicKey, payload, signature)) {
+                return@post call.respondText(
+                    "invalid signature",
+                    status = HttpStatusCode.Unauthorized
                 )
             }
 
@@ -178,7 +240,7 @@ fun Application.configureApp(
                     status = HttpStatusCode.BadRequest
                 )
             }
-            
+
             if (userRepository.findById(toUserId) == null) {
                 return@post call.respondText(
                     "toUserId not found",

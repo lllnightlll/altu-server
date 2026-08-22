@@ -10,18 +10,29 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 class UserRepository {
-    fun create(tag: String, userId: UUID = UUID.randomUUID()): User {
+    fun create(
+        tag: String,
+        publicKey: ByteArray,
+        userId: UUID = UUID.randomUUID(),
+    ): User {
         require(tag.isNotBlank()) { "tag не может быть пустым" }
+        require(publicKey.size == 32) { "publicKey должен быть 32 байта (Ed25519)" }
 
         return transaction {
             val createdAt = OffsetDateTime.now()
             UsersTable.insert {
                 it[UsersTable.userId] = userId
                 it[UsersTable.tag] = tag
+                it[UsersTable.publicKey] = publicKey
                 it[UsersTable.createdAt] = createdAt
             }
 
-            User(userId = userId, tag = tag, createdAt = createdAt)
+            User(
+                userId = userId,
+                tag = tag,
+                publicKey = publicKey,
+                createdAt = createdAt,
+            )
         }
     }
 
@@ -31,30 +42,18 @@ class UserRepository {
                 .selectAll()
                 .where { UsersTable.tag eq tag }
                 .limit(1)
-                .map { row ->
-                    User(
-                        userId = row[UsersTable.userId],
-                        tag = row[UsersTable.tag],
-                        createdAt = row[UsersTable.createdAt]
-                    )
-                }
+                .map { row -> row.toUser() }
                 .singleOrNull()
         }
     }
-    
+
     fun findById(userId: UUID): User? {
         return transaction {
             UsersTable
                 .selectAll()
                 .where { UsersTable.userId eq userId }
                 .limit(1)
-                .map { row ->
-                    User(
-                        userId = row[UsersTable.userId],
-                        tag = row[UsersTable.tag],
-                        createdAt = row[UsersTable.createdAt]
-                    )
-                }
+                .map { row -> row.toUser() }
                 .singleOrNull()
         }
     }
@@ -63,5 +62,14 @@ class UserRepository {
         return transaction {
             UsersTable.selectAll().count()
         }
+    }
+
+    private fun org.jetbrains.exposed.v1.core.ResultRow.toUser(): User {
+        return User(
+            userId = this[UsersTable.userId],
+            tag = this[UsersTable.tag],
+            publicKey = this[UsersTable.publicKey],
+            createdAt = this[UsersTable.createdAt],
+        )
     }
 }

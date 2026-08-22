@@ -12,6 +12,9 @@ object UsersTable : Table("users") {
     /** Уникальный публичный тег пользователя. */
     val tag = text("tag").uniqueIndex()
 
+    /** Ed25519 публичный ключ (32 raw bytes). */
+    val publicKey = binary("public_key")
+
     /** Время регистрации (TIMESTAMPTZ). */
     val createdAt = timestampWithTimeZone("created_at")
         .clientDefault { OffsetDateTime.now() }
