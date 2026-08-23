@@ -6,8 +6,10 @@ import com.example.config.EnvLoader
 import com.example.database.DatabaseManager
 import com.example.database.model.RegisterRequest
 import com.example.database.model.SendMessageRequest
+import com.example.database.model.toDto
 import com.example.database.repository.MessageQueueRepository
 import com.example.database.repository.UserRepository
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -24,6 +26,7 @@ import io.ktor.server.routing.routing
 import java.util.Base64
 import java.util.UUID
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 fun main() {
@@ -278,6 +281,67 @@ fun Application.configureApp(
             )
             call.respondText(
                 "message queued: ${message.messageId}",
+                status = HttpStatusCode.OK
+            )
+        }
+        
+        get("/messages/{userId}") {
+            val userId = parseUuid(call.parameters["userId"].orEmpty(), "userId").getOrElse {
+                return@get call.respondText(
+                    it.message ?: "bad request",
+                    status = HttpStatusCode.BadRequest
+                )
+            }
+
+            val timestampHeader = call.request.header("X-Timestamp")
+                ?: return@get call.respondText(
+                    "X-Timestamp is required",
+                    status = HttpStatusCode.Unauthorized
+                )
+                
+            val timestamp = timestampHeader.toLongOrNull()
+                ?: return@get call.respondText(
+                    "invalid X-Timestamp",
+                    status = HttpStatusCode.Unauthorized
+                )
+                
+            if (!Ed25519.isTimestampFresh(timestamp)) {
+                return@get call.respondText(
+                    "X-Timestamp expired or skewed",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val signature = parseEd25519Signature(
+                call.request.header("X-Signature").orEmpty()
+            ).getOrElse {
+                return@get call.respondText(
+                    it.message ?: "invalid X-Signature",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val user = userRepository.findById(userId)
+                ?: return@get call.respondText(
+                    "userId not found",
+                    status = HttpStatusCode.BadRequest
+                )
+
+            val payload = Ed25519.signedPayload(timestamp, "GET /messages/$userId")
+            if (!Ed25519.verify(user.publicKey, payload, signature)) {
+                return@get call.respondText(
+                    "invalid signature",
+                    status = HttpStatusCode.Unauthorized
+                )
+            }
+
+            val messages = messageQueueRepository
+                .findPendingForRecipient(userId)
+                .map { it.toDto() }
+
+            call.respondText(
+                text = Json.encodeToString(messages),
+                contentType = ContentType.Application.Json,
                 status = HttpStatusCode.OK
             )
         }
