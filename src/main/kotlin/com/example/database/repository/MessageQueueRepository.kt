@@ -58,7 +58,7 @@ class MessageQueueRepository {
                 .selectAll()
                 .where {
                     (MessagesQueueTable.toUserId eq toUserId) and
-                        MessagesQueueTable.deliveredAt.isNull()
+                            MessagesQueueTable.deliveredAt.isNull()
                 }
                 .orderBy(MessagesQueueTable.createdAt)
                 .limit(limit)
@@ -66,11 +66,12 @@ class MessageQueueRepository {
         }
     }
 
-    fun markDelivered(messageId: UUID, deliveredAt: OffsetDateTime = OffsetDateTime.now()): Boolean {
+    fun markDelivered(userId: UUID, messageId: UUID, deliveredAt: OffsetDateTime = OffsetDateTime.now()): Boolean {
         return transaction {
-            val updated = MessagesQueueTable.update({ MessagesQueueTable.messageId eq messageId }) {
-                it[MessagesQueueTable.deliveredAt] = deliveredAt
-            }
+            val updated =
+                MessagesQueueTable.update({ (MessagesQueueTable.messageId eq messageId) and (MessagesQueueTable.toUserId eq userId) and (MessagesQueueTable.deliveredAt.isNull()) }) {
+                    it[MessagesQueueTable.deliveredAt] = deliveredAt
+                }
             updated == 1
         }
     }
