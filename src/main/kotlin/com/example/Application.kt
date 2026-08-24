@@ -10,6 +10,7 @@ import com.example.database.model.SendMessageRequest
 import com.example.database.model.toDto
 import com.example.database.repository.MessageQueueRepository
 import com.example.database.repository.UserRepository
+import com.example.jobs.DeliveredMessagesCleanupJob
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -39,6 +40,7 @@ fun main() {
 
     val userRepository = UserRepository()
     val messageQueueRepository = MessageQueueRepository()
+    val deliveredMessagesCleanupJob = DeliveredMessagesCleanupJob(messageQueueRepository)
 
     embeddedServer(
         factory = Netty,
@@ -48,7 +50,8 @@ fun main() {
             configureApp(
                 databaseManager = databaseManager,
                 userRepository = userRepository,
-                messageQueueRepository = messageQueueRepository
+                messageQueueRepository = messageQueueRepository,
+                deliveredMessagesCleanupJob = deliveredMessagesCleanupJob,
             )
         }
     ).start(wait = true)
@@ -113,10 +116,13 @@ fun parseEd25519Signature(value: String): Result<ByteArray> {
 fun Application.configureApp(
     databaseManager: DatabaseManager,
     userRepository: UserRepository,
-    messageQueueRepository: MessageQueueRepository
+    messageQueueRepository: MessageQueueRepository,
+    deliveredMessagesCleanupJob: DeliveredMessagesCleanupJob,
 ) {
     databaseManager.connect()
+    deliveredMessagesCleanupJob.start()
     monitor.subscribe(ApplicationStopped) {
+        deliveredMessagesCleanupJob.stop()
         databaseManager.close()
     }
 

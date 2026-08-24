@@ -4,7 +4,9 @@ import com.example.database.model.QueuedMessage
 import com.example.database.table.MessagesQueueTable
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -73,6 +75,14 @@ class MessageQueueRepository {
                     it[MessagesQueueTable.deliveredAt] = deliveredAt
                 }
             updated == 1
+        }
+    }
+
+    fun deleteDelivered(): Int {
+        return transaction {
+            MessagesQueueTable.deleteWhere {
+                MessagesQueueTable.deliveredAt.isNotNull()
+            }
         }
     }
 
